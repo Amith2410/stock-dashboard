@@ -47,3 +47,5 @@ firestore-debug.log
 
 
 *.log
+.env
+.env.local
