@@ -1,0 +1,152 @@
+/**
+ * Core Philosophy: This ruleset enforces a strict user-ownership model where all
+ * user-specific data is isolated within a user-centric data tree. Access to a user's
+ * profile and their stock subscriptions is restricted to the authenticated owner of that
+ * data.
+ *
+ * Data Structure:
+ * - /users/{userId}: The root document for a user's private data, including their profile.
+ * - /users/{userId}/subscriptions/{subscriptionId}: A subcollection containing the user's
+ *   private stock subscriptions.
+ * - /stocks/{stockId}: A top-level collection for public stock information.
+ * - /stocks/{stockId}/prices/{priceId}: A subcollection for public, time-series price data.
+ *
+ * Key Security Decisions:
+ * - Strict User Scoping: The primary security mechanism is path-based ownership. A user
+ *   with ID 'abc' can only access documents under the '/users/abc' path.
+ * - Public Read-Only Data: The '/stocks' collection and its 'prices' subcollection are
+ *   publicly readable by any client, but all write operations are denied. This data is
+ *   assumed to be managed exclusively by a trusted backend service.
+ * - No User Listing: To protect user privacy, listing the top-level '/users'
+ *   collection is explicitly disallowed.
+ * - Denormalization for Authorization: The data structure is inherently secure. By
+ *   placing subscriptions under a user's path, authorization checks are simple and
+ *   performant, based directly on the document path.
+ * - Structural Segregation: The ruleset leverages the clear separation between private
+ *   user data (in '/users') and public market data (in '/stocks'), enabling simple,
+ *   performant, and secure rules for each collection.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions to promote readable and reusable logic.
+
+    /**
+     * Checks if a user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the currently authenticated user's UID matches the provided userId.
+     * This is the primary function for establishing document ownership.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * Ensures an operation is performed by the document owner on an existing document.
+     * Crucial for preventing unauthorized modifications or deletions.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * On create, validates that the document's internal ID matches the user's auth ID.
+     * This enforces relational integrity from the moment of creation.
+     */
+    function hasValidUserDataOnCreate(userId) {
+      return request.resource.data.id == userId;
+    }
+
+    /**
+     * On update, ensures the document's internal ID remains unchanged.
+     * This makes the core ownership link immutable.
+     */
+    function isUserDataImmutable() {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    /**
+     * On subscription create, validates that the internal userId matches the path.
+     * This ensures subscriptions are correctly linked to their owner.
+     */
+    function hasValidSubscriptionDataOnCreate(userId) {
+      return request.resource.data.userId == userId;
+    }
+
+    /**
+     * On subscription update, ensures the owning userId cannot be changed.
+     * This prevents a subscription from being reassigned to another user.
+     */
+    function isSubscriptionDataImmutable() {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    /**
+     * @description Controls access to user profile documents.
+     * @path /users/{userId}
+     * @allow (create) An authenticated user creating their own user document.
+     * @deny (list) Any user attempting to list all documents in the '/users' collection.
+     * @principle Restricts access to a user's own data tree and prevents user enumeration.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && hasValidUserDataOnCreate(userId);
+      allow update: if isExistingOwner(userId) && isUserDataImmutable();
+      allow delete: if false;
+    }
+
+    /**
+     * @description Manages a user's subscriptions to specific stocks.
+     * @path /users/{userId}/subscriptions/{subscriptionId}
+     * @allow (create) An authenticated user creating a subscription for themselves.
+     * @deny (get) A user trying to read another user's subscription data.
+     * @principle Enforces document ownership for all operations on a user's private data.
+     */
+    match /users/{userId}/subscriptions/{subscriptionId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && hasValidSubscriptionDataOnCreate(userId);
+      allow update: if isExistingOwner(userId) && isSubscriptionDataImmutable();
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Provides public, read-only access to general stock information.
+     * @path /stocks/{stockId}
+     * @allow (get, list) Any client, authenticated or not, reading stock data.
+     * @deny (create, update, delete) Any client attempting to modify stock data.
+     * @principle Secures a public collection by making it read-only for clients,
+     *   reserving writes for trusted backend processes.
+     */
+    match /stocks/{stockId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    /**
+     * @description Provides public, read-only access to historical stock price data.
+     * @path /stocks/{stockId}/prices/{priceId}
+     * @allow (get, list) Any client, authenticated or not, reading stock price history.
+     * @deny (create, update, delete) Any client attempting to modify price history.
+     * @principle Secures a public collection by making it read-only for clients,
+     *   reserving writes for trusted backend processes.
+     */
+    match /stocks/{stockId}/prices/{priceId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

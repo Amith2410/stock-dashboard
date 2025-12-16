@@ -1,0 +1,17 @@
+export const SUPPORTED_STOCKS = [
+  'GOOG',
+  'TSLA',
+  'AMZN',
+  'META',
+  'NVDA',
+  'AAPL',
+  'MSFT',
+  'NFLX',
+  'ADBE',
+  'CRM',
+  'PYPL',
+  'INTC',
+  'CSCO',
+  'ORCL',
+  'IBM',
+];

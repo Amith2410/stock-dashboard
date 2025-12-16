@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the StockStream application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's email address.",
+          "format": "email"
+        },
+        "registrationDate": {
+          "type": "string",
+          "description": "The date and time when the user registered.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "registrationDate"
+      ]
+    },
+    "Stock": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Stock",
+      "type": "object",
+      "description": "Represents a stock supported by the application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the stock entity."
+        },
+        "ticker": {
+          "type": "string",
+          "description": "Stock ticker symbol (e.g., GOOG, TSLA)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the company (e.g. Google, Tesla)."
+        }
+      },
+      "required": [
+        "id",
+        "ticker",
+        "name"
+      ]
+    },
+    "Subscription": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Subscription",
+      "type": "object",
+      "description": "Represents a user's subscription to a particular stock.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the subscription entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to User. (Relationship: User 1:N Subscription)"
+        },
+        "stockId": {
+          "type": "string",
+          "description": "Reference to Stock. (Relationship: Stock 1:N Subscription)"
+        },
+        "subscribedAt": {
+          "type": "string",
+          "description": "Timestamp when the user subscribed to the stock.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "stockId",
+        "subscribedAt"
+      ]
+    },
+    "StockPrice": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "StockPrice",
+      "type": "object",
+      "description": "Represents a snapshot of a stock's price at a given time.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the stock price entity."
+        },
+        "stockId": {
+          "type": "string",
+          "description": "Reference to Stock. (Relationship: Stock 1:N StockPrice)"
+        },
+        "price": {
+          "type": "number",
+          "description": "The price of the stock."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "The date and time when the price was recorded.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "stockId",
+        "price",
+        "timestamp"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user data. Path-based ownership ensures only the user can access their own data.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/stocks/{stockId}",
+        "definition": {
+          "entityName": "Stock",
+          "schema": {
+            "$ref": "#/backend/entities/Stock"
+          },
+          "description": "Stores stock data.",
+          "params": [
+            {
+              "name": "stockId",
+              "description": "The unique identifier of the stock."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/subscriptions/{subscriptionId}",
+        "definition": {
+          "entityName": "Subscription",
+          "schema": {
+            "$ref": "#/backend/entities/Subscription"
+          },
+          "description": "Stores user subscriptions. Path-based ownership restricts access to the user.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            },
+            {
+              "name": "subscriptionId",
+              "description": "The unique identifier of the subscription."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/stocks/{stockId}/prices/{priceId}",
+        "definition": {
+          "entityName": "StockPrice",
+          "schema": {
+            "$ref": "#/backend/entities/StockPrice"
+          },
+          "description": "Stores stock price data. Prices are stored separately from stock objects because stock prices update rapidly. The prices are keyed by `stockId` so that prices can be rapidly queried by stock.",
+          "params": [
+            {
+              "name": "stockId",
+              "description": "The unique identifier of the stock."
+            },
+            {
+              "name": "priceId",
+              "description": "The unique identifier of the stock price."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure prioritizes authorization independence and simplicity. User data is stored under `/users/{userId}`. Subscriptions, which represent the relationship between a user and a stock, are located under `/users/{userId}/subscriptions/{subscriptionId}`. Stock prices are stored under `/stocks/{stockId}/prices/{priceId}`. This structure enables efficient querying of a user's subscriptions and avoids unnecessary collection group queries. Each stock's prices can be queried easily. The stock prices are stored separately from the stock object because these update rapidly and are queried by `stockId`. This separates the stock prices into their own collection."
+  }
+}
